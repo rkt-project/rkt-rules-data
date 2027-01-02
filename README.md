@@ -43,6 +43,8 @@ rules:
 ## 数据源说明
 
 - **geosite**: 主力分流同步自 [@v2fly/domain-list-community](https://github.com/v2fly/domain-list-community) 官方社区一手源
+- **geosite-cn**: 中国大陆全量直连域名，同步自 [@Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat/tree/release) `direct-list.txt`（融合 `dnsmasq-china-list` 与 `v2fly` 中文域）
+- **geosite-cn-lite**: 轻量精简国内直连域名，基于 [@v2fly/domain-list-community](https://github.com/v2fly/domain-list-community) 原生 `cn` 集
 - **geosite-category-ads-all**: 旗舰广告拦截，融合自 [@Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat/tree/release) 与 [@privacy-protection-tools/anti-AD](https://github.com/privacy-protection-tools/anti-AD)（海内外全量通杀）
 - **geosite-category-ads-lite**: 轻量精简广告拦截，基于 [@v2fly/domain-list-community](https://github.com/v2fly/domain-list-community) 原生广告集（极低内存、零误杀）
 - **geoip**: 基础数据同步自 [@Dreamacro/maxmind-geoip](https://github.com/Dreamacro/maxmind-geoip/tree/release)

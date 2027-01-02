@@ -84,6 +84,11 @@ download_file "anti-ad-domains.txt" \
     "https://raw.githubusercontent.com/privacy-protection-tools/anti-AD/master/anti-ad-domains.txt" \
     "https://testingcf.jsdelivr.net/gh/privacy-protection-tools/anti-AD@master/anti-ad-domains.txt"
 
+# 中国大陆全量直连域名源 (Loyalsoldier direct-list，融合 dnsmasq-china-list 与 v2fly cn)
+download_file "direct-list-loyalsoldier.txt" \
+    "https://raw.githubusercontent.com/Loyalsoldier/v2ray-rules-dat/release/direct-list.txt" \
+    "https://testingcf.jsdelivr.net/gh/Loyalsoldier/v2ray-rules-dat@release/direct-list.txt"
+
 echo "✅ 上游数据准备完毕"
 
 # 4. 调用编译器生成 .rrs
@@ -94,12 +99,25 @@ cd "${SCRIPT_DIR}"
 "${COMPILER}" convert ip --input "${RAW_DIR}/geoip.dat" --output-dir dist/geoip/
 "${COMPILER}" convert asn --input "${RAW_DIR}/GeoLite2-ASN.mmdb" --output-dir dist/asn/ --hot-only
 
-# 4.1 保留 v2fly 官方轻量版广告规则为 geosite-category-ads-lite.rrs
+# 4.1 保留 v2fly 官方轻量版规则为 *-lite.rrs
 if [ -f "dist/geosite/geosite-category-ads-all.rrs" ]; then
     cp "dist/geosite/geosite-category-ads-all.rrs" "dist/geosite/geosite-category-ads-lite.rrs"
 fi
+if [ -f "dist/geosite/geosite-cn.rrs" ]; then
+    cp "dist/geosite/geosite-cn.rrs" "dist/geosite/geosite-cn-lite.rrs"
+fi
 
-# 4.2 融合 Loyalsoldier (EasyList+AdGuard) 与 anti-AD 编译全能旗舰版广告拦截规则 (并应用白名单清洗)
+# 4.2 基于 Loyalsoldier direct-list 编译全量中国大陆直连规则 geosite-cn.rrs
+echo "🇨🇳 正在编译 Loyalsoldier 全量中国大陆直连规则 geosite-cn.rrs..."
+sed -e 's/\r$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "${RAW_DIR}/direct-list-loyalsoldier.txt" \
+    | grep -v '^$' | grep -v '^#' | grep -v '^//' \
+    | grep -v '^regexp:' | grep -v '^keyword:' \
+    | sed -e 's/^full://' -e 's/^domain://' -e 's/:@.*$//' \
+    | awk 'NF' | sort -u > "${RAW_DIR}/cn-merged.txt"
+echo "📦 已清洗中国大陆直连域名数: $(wc -l < "${RAW_DIR}/cn-merged.txt")"
+"${COMPILER}" convert text --input "${RAW_DIR}/cn-merged.txt" --output dist/geosite/geosite-cn.rrs --type domain
+
+# 4.3 融合 Loyalsoldier (EasyList+AdGuard) 与 anti-AD 编译全能旗舰版广告拦截规则 (并应用白名单清洗)
 echo "🛡️ 正在融合 Loyalsoldier 与 anti-AD 并应用核心服务白名单清洗..."
 cat "${RAW_DIR}/reject-list-loyalsoldier.txt" "${RAW_DIR}/anti-ad-domains.txt" \
     | grep -v '^[[:space:]]*#' | grep -v '^[[:space:]]*//' | tr -d '\r' | awk 'NF' | sort -u > "${RAW_DIR}/ads-raw.txt"
@@ -132,6 +150,7 @@ echo "✅ 数据库编译完成"
 # 6. 校验与审查产物
 echo "🔍 正在抽样审查编译产物与复合数据库..."
 "${COMPILER}" inspect dist/geosite/geosite-cn.rrs
+"${COMPILER}" inspect dist/geosite/geosite-cn-lite.rrs
 "${COMPILER}" inspect dist/geosite/geosite-openai.rrs
 "${COMPILER}" inspect dist/geosite/geosite-category-ads-all.rrs
 "${COMPILER}" inspect dist/geosite/geosite-category-ads-lite.rrs
@@ -143,6 +162,8 @@ echo "🔍 正在抽样审查编译产物与复合数据库..."
 # 7. 规则命中测试
 echo "🧪 正在执行规则匹配测试..."
 "${COMPILER}" test domain --ruleset dist/geosite/geosite-cn.rrs --target "baidu.com"
+"${COMPILER}" test domain --ruleset dist/geosite/geosite-cn.rrs --target "mobiqh.ths8.com"
+"${COMPILER}" test domain --ruleset dist/geosite/geosite-cn-lite.rrs --target "baidu.com"
 "${COMPILER}" test domain --ruleset dist/geosite/geosite-openai.rrs --target "api.openai.com"
 "${COMPILER}" test domain --ruleset dist/geosite/geosite-category-ads-all.rrs --target "adservice.google.com"
 "${COMPILER}" test domain --ruleset dist/geosite/geosite-category-ads-all.rrs --target "e.qq.com"
@@ -158,7 +179,7 @@ cd "${SCRIPT_DIR}/dist"
 7z a -mx=9 "${SCRIPT_DIR}/publish/BundleRRS.7z" ./*/*.rrs
 
 mkdir -p /tmp/lite_rrs
-cp geosite/geosite-cn.rrs geosite/geosite-openai.rrs geosite/geosite-google.rrs geosite/geosite-category-ads-all.rrs geosite/geosite-category-ads-lite.rrs geoip/geoip-cn.rrs geoip/geoip-private.rrs /tmp/lite_rrs/ 2>/dev/null || true
+cp geosite/geosite-cn.rrs geosite/geosite-cn-lite.rrs geosite/geosite-openai.rrs geosite/geosite-google.rrs geosite/geosite-category-ads-all.rrs geosite/geosite-category-ads-lite.rrs geoip/geoip-cn.rrs geoip/geoip-private.rrs /tmp/lite_rrs/ 2>/dev/null || true
 cd /tmp/lite_rrs && 7z a -mx=9 "${SCRIPT_DIR}/publish/BundleRRS-lite.7z" ./*.rrs && cd -
 rm -rf /tmp/lite_rrs
 

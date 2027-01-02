@@ -51,7 +51,8 @@ jobs:
           # 2. 软路由/低内存专用精简原材料 (Lite)
           curl -fsSL --retry 3 --retry-delay 2 -o geoip-lite.dat https://github.com/xishang0128/geoip/raw/release/geoip.dat
 
-          # 3. 广告拦截融合原材料 (Loyalsoldier 国际源 + anti-AD 中文源)
+          # 3. 广告拦截与全量国内直连融合原材料 (Loyalsoldier + anti-AD)
+          curl -fsSL --retry 3 --retry-delay 2 -o direct-list-loyalsoldier.txt https://github.com/Loyalsoldier/v2ray-rules-dat/raw/release/direct-list.txt
           curl -fsSL --retry 3 --retry-delay 2 -o reject-list-loyalsoldier.txt https://github.com/Loyalsoldier/v2ray-rules-dat/raw/release/reject-list.txt
           curl -fsSL --retry 3 --retry-delay 2 -o anti-ad-domains.txt https://github.com/privacy-protection-tools/anti-AD/raw/master/anti-ad-domains.txt
 
@@ -63,12 +64,23 @@ jobs:
           rkt-rules-compiler convert ip --input raw/geoip.dat --output-dir dist/geoip/
           rkt-rules-compiler convert asn --input raw/GeoLite2-ASN.mmdb --output-dir dist/asn/ --hot-only
 
-          # 1. 保留 v2fly 官方轻量版广告规则为 geosite-category-ads-lite.rrs
+          # 1. 保留 v2fly 官方轻量版规则为 *-lite.rrs
           if [ -f "dist/geosite/geosite-category-ads-all.rrs" ]; then
             cp "dist/geosite/geosite-category-ads-all.rrs" "dist/geosite/geosite-category-ads-lite.rrs"
           fi
+          if [ -f "dist/geosite/geosite-cn.rrs" ]; then
+            cp "dist/geosite/geosite-cn.rrs" "dist/geosite/geosite-cn-lite.rrs"
+          fi
 
-          # 2. 融合 Loyalsoldier 与 anti-AD 编译全能旗舰版广告拦截规则 (并应用白名单清洗)
+          # 2. 基于 Loyalsoldier direct-list 编译全量中国大陆直连规则 geosite-cn.rrs
+          sed -e 's/\r$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' raw/direct-list-loyalsoldier.txt \
+            | grep -v '^$' | grep -v '^#' | grep -v '^//' \
+            | grep -v '^regexp:' | grep -v '^keyword:' \
+            | sed -e 's/^full://' -e 's/^domain://' -e 's/:@.*$//' \
+            | awk 'NF' | sort -u > raw/cn-merged.txt
+          rkt-rules-compiler convert text --input raw/cn-merged.txt --output dist/geosite/geosite-cn.rrs --type domain
+
+          # 3. 融合 Loyalsoldier 与 anti-AD 编译全能旗舰版广告拦截规则 (并应用白名单清洗)
           cat raw/reject-list-loyalsoldier.txt raw/anti-ad-domains.txt \
             | grep -v '^[[:space:]]*#' | grep -v '^[[:space:]]*//' | tr -d '\r' | awk 'NF' | sort -u > raw/ads-raw.txt
 
@@ -98,7 +110,7 @@ jobs:
           
           # 2. 嵌入式软路由专用精简核心总包 (BundleRRS-lite.7z, 包含核心分流及两套广告拦截)
           mkdir -p /tmp/lite_rrs
-          cp dist/geosite/geosite-cn.rrs dist/geosite/geosite-openai.rrs dist/geosite/geosite-google.rrs dist/geosite/geosite-category-ads-all.rrs dist/geosite/geosite-category-ads-lite.rrs dist/geoip/geoip-cn.rrs dist/geoip/geoip-private.rrs /tmp/lite_rrs/ 2>/dev/null || true
+          cp dist/geosite/geosite-cn.rrs dist/geosite/geosite-cn-lite.rrs dist/geosite/geosite-openai.rrs dist/geosite/geosite-google.rrs dist/geosite/geosite-category-ads-all.rrs dist/geosite/geosite-category-ads-lite.rrs dist/geoip/geoip-cn.rrs dist/geoip/geoip-private.rrs /tmp/lite_rrs/ 2>/dev/null || true
           cd /tmp/lite_rrs && 7z a -mx=9 /tmp/BundleRRS-lite.7z ./*.rrs && cd -
           mv /tmp/BundleRRS-lite.7z publish/
           
@@ -133,6 +145,7 @@ jobs:
       - name: Purge jsDelivr CDN Cache
         run: |
           curl -s "https://purge.jsdelivr.net/gh/${{ github.repository }}@rrs/geosite/geosite-cn.rrs" || true
+          curl -s "https://purge.jsdelivr.net/gh/${{ github.repository }}@rrs/geosite/geosite-cn-lite.rrs" || true
           curl -s "https://purge.jsdelivr.net/gh/${{ github.repository }}@rrs/geosite/geosite-category-ads-all.rrs" || true
           curl -s "https://purge.jsdelivr.net/gh/${{ github.repository }}@rrs/geosite/geosite-geolocation-!cn.rrs" || true
           curl -s "https://purge.jsdelivr.net/gh/${{ github.repository }}@rrs/geoip/geoip-cn.rrs" || true
